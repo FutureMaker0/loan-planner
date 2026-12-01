@@ -7,11 +7,19 @@ import LoanPayCalculate from './components/LoanPayCalculate.vue'
 import LoanPayHistory from './components/LoanPayHistory.vue'
 import LoanPayOptions from "@/views/components/LoanPayOptions.vue";
 
+const http = axios.create({
+  baseURL: '/api',
+  withCredentials: true, // 모든 요청에 쿠키를 포함하여 전송
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
 const loanPayCalculateDialog = ref(false);
 const loanPayHistoryDialog = ref(false);
 const loanPayOptionsDialog = ref(false);
 
-const serviceKey = ref('fdb134fabfbf0fdd5a9a839eb75331107ecdc863a50fff257287991601ea9cfa');
+// const serviceKey = ref('fdb134fabfbf0fdd5a9a839eb75331107ecdc863a50fff257287991601ea9cfa');
 const resultType = ref('json');
 const likeFinPrdNm = ref('디딤돌');
 
@@ -27,16 +35,14 @@ const numOfRows = ref('10');
 const dateType = ref('JSON');
 
 const loanItems = computed(() => {
-const items = loanData.value?.response?.body?.items?.item;
-
-if (!items) return [];
-
-// API가 단일 객체를 반환하는 경우도 처리
-return Array.isArray(items) ? items : [items];
+  const items = loanData.value?.body?.items?.item;
+  if (!items) return [];
+  // API가 단일 객체를 반환하는 경우도 처리
+  return Array.isArray(items) ? items : [items];
 });
 
 const totalCount = computed(() => {
-return loanData.value?.response?.body?.totalCount ?? 0;
+  return loanData.value?.body?.totalCount ?? 0;
 });
 
 const searchLoanProducts = async () => {
@@ -45,26 +51,34 @@ const searchLoanProducts = async () => {
   loanData.value = null;
   rateData.value = null;
 
+  // try {
+  //   const response = await axios.get('https://apis.data.go.kr/1160100/service/GetSmallLoanFinanceInstituteInfoService/getOrdinaryFinanceInfo', {
+  //   params: {
+  //     serviceKey: serviceKey.value || undefined,
+  //     resultType: resultType.value || undefined,
+  //     likeFinPrdNm: likeFinPrdNm.value || undefined,
+  //   },
+  // });
+
   try {
-    const response = await axios.get('https://apis.data.go.kr/1160100/service/GetSmallLoanFinanceInstituteInfoService/getOrdinaryFinanceInfo', {
-    params: {
-      serviceKey: serviceKey.value || undefined,
-      resultType: resultType.value || undefined,
-      likeFinPrdNm: likeFinPrdNm.value || undefined,
-    },
-  });
+    const response = await http.get('/public-data/loan-products', {
+      params: {
+        likeFinPrdNm: likeFinPrdNm.value || undefined,
+      }
+    });
 
-  loanData.value = response.data;
-  console.log('대출상품 API 응답:', response.data);
+    console.log('전체 Axios 응답:', response);
+    console.log('response.data.response:', response.data.response);
+    console.log('response.data.response.body:', response.data.response.body);
+    console.log('response.data.response.body.items:', response.data.response.body.items);
+    // console.log('데이터 타입:', typeof response.data);
+    // console.log('JSON 문자열:', JSON.stringify(response.data, null, 2));
+    // console.log('대출상품 API 응답:', response.data.body.items.item);
 
-} catch (error) {
-  console.error('대출상품 조회 실패:', error);
-
-  errorMessage.value =
-  error.response?.data?.message ||
-  error.message ||
-  '대출상품 API 호출 중 오류가 발생했습니다.';
-
+    loanData.value = response.data.response;
+  } catch (error) {
+    errorMessage.value = error.response?.data?.message || error.message || '대출상품 API 호출 중 오류가 발생했습니다.';
+    console.error('대출상품 조회 실패:', error);
   } finally {
     loading.value = false;
   }
@@ -243,14 +257,15 @@ const formatXml = (xml) => {
             <v-col cols="6" md="3">
               <div class="text-caption text-grey">응답 코드</div>
               <div class="text-h6">
-                {{ loanData.response?.header?.resultCode }}
+<!--                {{ loanData.response?.header?.resultCode }}-->
+                {{ loanData?.header?.resultCode }}
               </div>
             </v-col>
 
             <v-col cols="6" md="3">
               <div class="text-caption text-grey">응답 메시지</div>
               <div class="text-h6">
-                {{ loanData.response?.header?.resultMsg }}
+                {{ loanData?.header?.resultMsg }}
               </div>
             </v-col>
 

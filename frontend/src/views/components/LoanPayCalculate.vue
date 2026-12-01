@@ -2,7 +2,12 @@
 import {computed, onMounted, ref} from 'vue'
 import axios from "axios";
 import { formatCurrency } from '@/utils/commonUtils'
-import {calculateEqualPayment, calculateEqualPrincipal} from '@/utils/repaymentCalculator'
+import { formatNumber, unformatNumber, numberToKorean } from '@/utils/format'
+import {
+  calculateEqualPayment,
+  calculateEqualPrincipal,
+  graduated
+} from '@/utils/repaymentCalculator'
 
 const http = axios.create({
   baseURL: '/api',
@@ -33,6 +38,9 @@ const loanPayCalculateDialog = computed({
 
 const monthlyInterestRate = ref(null) // 연 이율
 const repaymentMonths = ref(null)     // 상환 기간
+const gracePeriod = ref(0)            // 거치기간 (년)
+const loanDate = ref('')              // 대출 실행일
+const repaymentDay = ref(25)          // 매월 분할납입일
 
 // 계산 결과
 const schedule = ref([])
@@ -41,13 +49,37 @@ const principalAmount = ref(null)  // 원금 상환액
 const interestAmount = ref(null)   // 이자 납부액
 const monthlyAmount = ref(null)    // 월 납입액
 
+const formattedPrincipalAmount = computed({
+  get: () => formatNumber(principalAmount.value),
+  set: (value) => {
+    principalAmount.value = unformatNumber(value)
+  }
+})
+
+const formattedPrincipalAmountToKorean = computed(() => {
+  return numberToKorean(formattedPrincipalAmount.value)
+})
+
+const formattedMonthlyIncrease = computed({
+  get: () => formatNumber(monthlyIncrease.value),
+  set: (value) => {
+    monthlyIncrease.value = unformatNumber(value)
+  }
+})
+
+const formattedMonthlyIncreaseToKorean = computed(() => {
+  return numberToKorean(formattedMonthlyIncrease.value)
+})
+
 const repaymentTypes = ref([]);
 const selectedRepaymentName = ref(null);
+const monthlyIncrease = ref(null); // ### 매월 증가하는 납입금
 
 const result = ref({});
 
 const headers = [
   { title: '회차', key: 'month', align: 'center' },
+  { title: '상환 예정일자', key: '', align: 'center' },
   { title: '상환 원금', key: 'principal', align: 'end' },
   { title: '상환 이자', key: 'interest', align: 'end' },
   { title: '총 상환금', key: 'payment', align: 'end' },
@@ -64,17 +96,17 @@ const getPayOptionsList = async () => {
   }
 };
 
-// 원리금균등상환 계산
+// 대출 계산 (### 파라미터 넘기는 값)
 const calculateLoan = async () => {
   // 상환 방식
   const repaymentName = selectedRepaymentName.value
-  // 상환 원금
+  // ### 상환 원금
   const principal = Number(principalAmount.value)
-  // 사용자가 입력 연이율(%)
+  // ### 사용자가 입력 연이율(%)
   const annualRate = Number(monthlyInterestRate.value)
   // 연이율을 월이율로 변환
   const rate = annualRate / 12
-  // 상환 개월수
+  // ### 상환 개월수
   const months = Number(repaymentMonths.value)
 
   // 입력값 검증
@@ -103,10 +135,16 @@ const calculateLoan = async () => {
       result.value = calculateEqualPrincipal(principal, annualRate, months)
     } else {
       console.log("@@@ Execute 3")
+      // monthlyIncrease = Number(monthlyIncrease.value)
+      // console.log("@@@ monthlyIncrease = " + formattedMonthlyIncrease)
+      console.log("@@@ TEST")
+      result.value = graduated(principal, annualRate, months, monthlyIncrease)
     }
   } catch (e) {
     /* */
   }
+
+  console.log("@@@ calculate Loan result = " + JSON.stringify(result));
 
   // 화면 데이터 반영
   totalAmount.value = result.value.totalAmount
@@ -156,14 +194,20 @@ onMounted(() => {
               <!-- 원금 상환액 -->
               <v-col cols="12">
                 <v-text-field
-                  v-model.number="principalAmount"
+                  v-model="formattedPrincipalAmount"
                   label="원금 상환액"
                   placeholder="대출 원금을 입력하세요."
                   suffix="원"
-                  type="number"
+                  type="text"
                   variant="outlined"
-                  :rules="[v => v !== null && v > 0 || '대출 원금을 입력하세요.']"
+                  :rules="[v => v !== null || '대출 원금을 입력하세요.']"
                 />
+                <div
+                  v-if="formattedPrincipalAmount"
+                  class="text-caption text-medium-emphasis mt-n3 ml-1"
+                >
+                  {{ formattedPrincipalAmountToKorean }}
+                </div>
               </v-col>
 
               <!-- 월 이자율 -->
@@ -191,6 +235,67 @@ onMounted(() => {
                   :rules="[v => Number.isInteger(v) && v > 0 || '상환 기간을 입력하세요.']"
                 />
               </v-col>
+
+              <!-- 매월 증가 납입금: 체증식일 때만 표시 -->
+              <v-col
+                v-if="selectedRepaymentName === '체증식 분할상환'"
+                cols="12"
+              >
+                <v-text-field
+                  v-model="formattedMonthlyIncrease"
+                  label="매월 증가 납입금"
+                  type="text"
+                  suffix="원"
+                  placeholder="매월 증가할 금액을 입력하세요."
+                  variant="outlined"
+                />
+                <div
+                  v-if="formattedMonthlyIncrease"
+                  class="text-caption text-medium-emphasis mt-n3 ml-1"
+                >
+                  {{ formattedMonthlyIncreaseToKorean }}
+                </div>
+              </v-col>
+
+              <!-- 거치기간 -->
+              <v-col cols="12">
+                <v-text-field
+                  v-model.number="gracePeriod"
+                  label="거치기간"
+                  placeholder="거치기간을 입력하세요."
+                  suffix="년"
+                  type="number"
+                  variant="outlined"
+                  :rules="[v => Number.isInteger(v) && v > 0 || '거치기간을 입력하세요.']"
+                />
+              </v-col>
+
+              <!-- 대출일자 -->
+              <v-col cols="12">
+                <v-text-field
+                  v-model.number="loanDate"
+                  label="대출일자"
+                  placeholder="대출일자을 입력하세요."
+                  suffix="개월"
+                  type="date"
+                  variant="outlined"
+                  :rules="[v => Number.isInteger(v) && v > 0 || '대출일자를 입력하세요.']"
+                />
+              </v-col>
+
+              <!-- 매월납입일 -->
+              <v-col cols="12">
+                <v-text-field
+                  v-model.number="repaymentDay"
+                  label="분할납입일"
+                  placeholder="분할납입일을 입력하세요."
+                  suffix="일"
+                  type="number"
+                  variant="outlined"
+                  :rules="[v => Number.isInteger(v) && v > 0 || '분할납입일을 입력하세요.']"
+                />
+              </v-col>
+
             </v-row>
 
             <div class="d-flex justify-end">
@@ -203,6 +308,7 @@ onMounted(() => {
 
         <!-- 계산 결과 -->
         <div v-if="schedule.length > 0" class="mt-6">
+<!--        <div class="mt-6">-->
           <v-divider class="mb-4" />
 
           <h3 class="text-subtitle-1 mb-4">Calculation Result</h3>
