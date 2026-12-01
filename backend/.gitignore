@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 환경변수 관리 ###
+.env
+.env.*
+!.env.example
