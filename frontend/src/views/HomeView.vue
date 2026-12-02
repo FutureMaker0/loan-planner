@@ -6,6 +6,8 @@ import '@/assets/css/rate.css';
 import LoanPayCalculate from './components/LoanPayCalculate.vue'
 import LoanPayHistory from './components/LoanPayHistory.vue'
 import LoanPayOptions from "@/views/components/LoanPayOptions.vue";
+import { formatXml } from '@/utils/format';
+import { getDidimdolLoanRate } from '@/api/publicData';
 
 const http = axios.create({
   baseURL: '/api',
@@ -19,20 +21,21 @@ const loanPayCalculateDialog = ref(false);
 const loanPayHistoryDialog = ref(false);
 const loanPayOptionsDialog = ref(false);
 
-// const serviceKey = ref('fdb134fabfbf0fdd5a9a839eb75331107ecdc863a50fff257287991601ea9cfa');
-const resultType = ref('json');
 const likeFinPrdNm = ref('디딤돌');
-
 const loading = ref(false);
 
-const loanData = ref(null);
-const rateData = ref(null);
+const loanData = ref(null); // 대출 종류 공공 데이터
 const errorMessage = ref('');
 
+// 이율 공동 파라미터
+const rateParams = ref({
+  pageNo: '1',
+  numOfRows: '10',
+  dataType: 'JSON'
+});
+
 // 이율 데이터
-const pageNo = ref('1');
-const numOfRows = ref('10');
-const dateType = ref('JSON');
+const rateCustomData = ref(null);
 
 const loanItems = computed(() => {
   const items = loanData.value?.body?.items?.item;
@@ -49,31 +52,13 @@ const searchLoanProducts = async () => {
   loading.value = true;
   errorMessage.value = '';
   loanData.value = null;
-  rateData.value = null;
-
-  // try {
-  //   const response = await axios.get('https://apis.data.go.kr/1160100/service/GetSmallLoanFinanceInstituteInfoService/getOrdinaryFinanceInfo', {
-  //   params: {
-  //     serviceKey: serviceKey.value || undefined,
-  //     resultType: resultType.value || undefined,
-  //     likeFinPrdNm: likeFinPrdNm.value || undefined,
-  //   },
-  // });
 
   try {
     const response = await http.get('/public-data/loan-products', {
       params: {
-        likeFinPrdNm: likeFinPrdNm.value || undefined,
+        likeFinPrdNm: likeFinPrdNm.value || undefined, // 검색어
       }
     });
-
-    console.log('전체 Axios 응답:', response);
-    console.log('response.data.response:', response.data.response);
-    console.log('response.data.response.body:', response.data.response.body);
-    console.log('response.data.response.body.items:', response.data.response.body.items);
-    // console.log('데이터 타입:', typeof response.data);
-    // console.log('JSON 문자열:', JSON.stringify(response.data, null, 2));
-    // console.log('대출상품 API 응답:', response.data.body.items.item);
 
     loanData.value = response.data.response;
   } catch (error) {
@@ -86,91 +71,38 @@ const searchLoanProducts = async () => {
 
 const searchLoanRate = async () => {
   loading.value = true;
-  errorMessage.value = '';
-  rateData.value = null;
-  loanData.value = null;
-
   try {
-    const response = await axios.get('https://apis.data.go.kr/B551408/didimdol-loan-rate/didimdol-info', {
-      params: {
-        serviceKey: serviceKey.value || undefined,
-        pageNo: pageNo.value || undefined,
-        numOfRows: numOfRows.value || undefined,
-        dateType: dateType.value || undefined,
-      },
-      responseType: 'text',
-    });
-
-    rateData.value = response.data;
-    console.log('대출이율 API 응답:', response.data);
-
+    const response = await getDidimdolLoanRate(rateParams.value);
+    rateCustomData.value = response;
+    console.log('대출이율 API 응답 response:', response);
+    console.log('대출이율 API 응답 rateCustomData.value:', rateCustomData.value);
   } catch (error) {
     console.error('대출이율 조회 실패:', error);
-
-    errorMessage.value =
-      error.response?.data?.message ||
-      error.message ||
-      '대출이율 API 호출 중 오류가 발생했습니다.';
-
   } finally {
     loading.value = false;
   }
 };
 
-const formatXml = (xml) => {
-  if (!xml) return '';
-
-  const parser = new DOMParser();
-  const xmlDoc = parser.parseFromString(xml, 'text/xml');
-
-  // XML 파싱 오류 확인
-  if (xmlDoc.querySelector('parsererror')) {
-    return xml;
-  }
-
-  const formatNode = (node, depth = 0) => {
-    const indent = '  '.repeat(depth);
-
-    // 텍스트 노드
-    if (node.nodeType === Node.TEXT_NODE) {
-      return node.textContent.trim();
-    }
-
-    // 요소 노드
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const children = [...node.childNodes].filter((child) => {
-        return (
-          child.nodeType === Node.ELEMENT_NODE ||
-          (child.nodeType === Node.TEXT_NODE && child.textContent.trim())
-        );
-      });
-
-      // 자식 노드가 없는 경우
-      if (children.length === 0) {
-        return `${indent}<${node.nodeName}></${node.nodeName}>`;
-      }
-
-      // 텍스트만 있는 경우
-      if (
-        children.length === 1 &&
-        children[0].nodeType === Node.TEXT_NODE
-      ) {
-        return `${indent}<${node.nodeName}>${children[0].textContent.trim()}</${node.nodeName}>`;
-      }
-
-      // 자식 요소가 있는 경우
-      const childContent = children
-        .map((child) => formatNode(child, depth + 1))
-        .join('\n');
-
-      return `${indent}<${node.nodeName}>\n${childContent}\n${indent}</${node.nodeName}>`;
-    }
-
-    return '';
-  };
-
-  return formatNode(xmlDoc.documentElement);
-};
+// const searchLoanProducts = async () => {
+//   loading.value = true;
+//   errorMessage.value = '';
+//   loanData.value = null;
+//
+//   try {
+//     const response = await http.get('/public-data/loan-products', {
+//       params: {
+//         likeFinPrdNm: likeFinPrdNm.value || undefined, // 검색어
+//       }
+//     });
+//
+//     loanData.value = response.data.response;
+//   } catch (error) {
+//     errorMessage.value = error.response?.data?.message || error.message || '대출상품 API 호출 중 오류가 발생했습니다.';
+//     console.error('대출상품 조회 실패:', error);
+//   } finally {
+//     loading.value = false;
+//   }
+// };
 </script>
 
 <template>
@@ -358,7 +290,7 @@ const formatXml = (xml) => {
 
         <!-- 이율 데이터 -->
         <v-card
-          v-if="rateData"
+          v-if="rateCustomData"
           class="pa-4 mb-4"
           variant="outlined"
         >
@@ -370,7 +302,7 @@ const formatXml = (xml) => {
           <v-divider class="mb-4" />
 
           <v-card-text>
-            <pre class="xml-view">{{ formatXml(rateData) }}</pre>
+            <pre class="xml-view">{{ JSON.stringify(rateCustomData, null, 2) }}</pre>
           </v-card-text>
         </v-card>
 

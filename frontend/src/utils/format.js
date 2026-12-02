@@ -77,3 +77,110 @@ export const numberToKorean = (value) => {
 
   return result + '원'
 }
+
+/**
+ * 디딤돌 이율 데이터 형식 커스텀
+ * @param xml
+ * @returns {*|string|string}
+ */
+export const formatXml = (xml) => {
+  if (!xml) return '';
+
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xml, 'text/xml');
+
+  // XML 파싱 오류 확인
+  if (xmlDoc.querySelector('parsererror')) {
+    return xml;
+  }
+
+  const formatNode = (node, depth = 0) => {
+    const indent = '  '.repeat(depth);
+
+    // 텍스트 노드
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent.trim();
+    }
+
+    // 요소 노드
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const children = [...node.childNodes].filter((child) => {
+        return (
+          child.nodeType === Node.ELEMENT_NODE ||
+          (child.nodeType === Node.TEXT_NODE && child.textContent.trim())
+        );
+      });
+
+      // 자식 노드가 없는 경우
+      if (children.length === 0) {
+        return `${indent}<${node.nodeName}></${node.nodeName}>`;
+      }
+
+      // 텍스트만 있는 경우
+      if (
+        children.length === 1 &&
+        children[0].nodeType === Node.TEXT_NODE
+      ) {
+        return `${indent}<${node.nodeName}>${children[0].textContent.trim()}</${node.nodeName}>`;
+      }
+
+      // 자식 요소가 있는 경우
+      const childContent = children
+        .map((child) => formatNode(child, depth + 1))
+        .join('\n');
+
+      return `${indent}<${node.nodeName}>\n${childContent}\n${indent}</${node.nodeName}>`;
+    }
+
+    return '';
+  };
+
+  return formatNode(xmlDoc.documentElement);
+};
+
+/**
+ * Didim Info response parser
+ * @param resXml
+ * @returns {{applyDy: () => string, interestRates: {repaymentPeriod: number, incomeLimit: number, interestRate: number}[]}}
+ */
+export const formatXml2 = (resXml) => {
+  console.log("@@@ formatXml2 resXml = " + JSON.stringify(resXml))
+
+  const parser = new DOMParser()
+  const xmlDoc = parser.parseFromString(resXml.data, 'text/xml')
+
+  if (xmlDoc.querySelector('parsererror')) {
+    throw new Error('XML 파싱에 실패했습니다.')
+  }
+
+  const resultCode = xmlDoc.querySelector('resultCode')?.textContent
+
+  if (resultCode !== '00') {
+    throw new Error('공공데이터 조회 실패')
+  }
+
+  const item = xmlDoc.querySelector('item')
+
+  if (!item) {
+    throw new Error('이율 데이터가 존재하지 않습니다.')
+  }
+
+  const applyDy = item.querySelector('applyDy')?.textContent
+
+  const interestRates = Array.from(item.children)
+    .filter(element => element.tagName.startsWith('interest_'))
+    .map(element => {
+      const [, repaymentPeriod, incomeLimit] = element.tagName.split('_')
+
+      return {
+        repaymentPeriod: `${Number(repaymentPeriod.replace('y', ''))}년`,
+        incomeLimit: `${Number(incomeLimit)}만원`,
+        interestRate: `${Number(element.textContent)}%`,
+      }
+    })
+
+  return {
+    applyDy,
+    interestRates
+  }
+}

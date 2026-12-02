@@ -2,6 +2,7 @@ package com.loan_planner.api.domain.publicdata.web;
 
 import com.loan_planner.api.domain.publicdata.service.PubDataService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,11 +26,15 @@ public class PubDataController {
         return ResponseEntity.ok(result);
     }
 
-//    // didim 이율 조회
-//    @GetMapping("/loan-products")
-//    public ResponseEntity<Void> getLoanProducts() {
-//        pubDataService.getLoanProducts();
-//        return ResponseEntity.ok().build();
-//    }
+    // didimdol 이율 조회
+    @GetMapping("/didimdol-info")
+    public ResponseEntity<String> getDidimdolInfo(
+        @RequestParam String pageNo,
+        @RequestParam String numOfRows,
+        @RequestParam String dataType
+    ) {
+        String response = pubDataService.getDidimdolInfo(pageNo, numOfRows, dataType);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(response);
+    }
 
 }

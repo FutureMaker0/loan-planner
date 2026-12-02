@@ -24,3 +24,4 @@ server:
 public-data:
   service-key: ${PUBLIC_DATA_SERVICE_KEY}
   loan-products-url: https://apis.data.go.kr/1160100/service/GetSmallLoanFinanceInstituteInfoService/getOrdinaryFinanceInfo
+  loan-didimdol-info-url: https://apis.data.go.kr/B551408/didimdol-loan-rate/didimdol-info
